@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import Button from '@/components/core/Button';
 
 export interface ExportFormat<T extends string> {
@@ -13,6 +13,7 @@ export interface ExportReportModalProps<T extends string> {
   onClose: () => void;
   formats: ExportFormat<T>[];
   onExport: (format: T) => void;
+  renderExtra?: (selected: T) => ReactNode;
 }
 
 export function ExportReportModal<T extends string>({
@@ -20,8 +21,12 @@ export function ExportReportModal<T extends string>({
   onClose,
   formats,
   onExport,
+  renderExtra,
 }: ExportReportModalProps<T>) {
   const [selected, setSelected] = useState<T>(formats[0].value);
+  const effectiveSelected = formats.some((format) => format.value === selected)
+    ? selected
+    : formats[0].value;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -66,7 +71,7 @@ export function ExportReportModal<T extends string>({
                 type="radio"
                 name="export-format"
                 value={format.value}
-                checked={selected === format.value}
+                checked={effectiveSelected === format.value}
                 onChange={() => setSelected(format.value)}
                 className="accent-verde-mata"
               />
@@ -74,6 +79,8 @@ export function ExportReportModal<T extends string>({
             </label>
           ))}
         </fieldset>
+
+        {renderExtra?.(effectiveSelected)}
 
         <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:justify-between">
           <Button
@@ -85,7 +92,7 @@ export function ExportReportModal<T extends string>({
             label="Exportar"
             onClick={() => {
               onClose();
-              onExport(selected);
+              onExport(effectiveSelected);
             }}
             className="bg-verde-mata text-white hover:bg-verde-mata/90 rounded-xl px-6 py-3 font-semibold"
           />
