@@ -1,6 +1,16 @@
 import type { TreeData } from '@/components/trees/TreeForm';
 import { clearAuthCookies, getAccessToken, isAdminRole } from '@/lib/auth';
 import { AdminProjectRecord, AuditLog, ValidationSettings } from '@/types/admin';
+import type {
+  CalculateCarbonDto,
+  CarbonCalculationResult,
+  CarbonEquation,
+  CarbonParameters,
+  CarbonScenario,
+  CreateCarbonEquationDto,
+  CreateCarbonScenarioDto,
+  UpdateCarbonConfigDto,
+} from '@/types/carbon';
 import type { FarmDashboardSummary } from '@/types/dashboard';
 import { EquationType, VolumetricEquation } from '@/types/equation';
 import { InventoryProcessingResult, ProcessInventoryDto } from '@/types/processing';
@@ -537,6 +547,82 @@ export function processFarm(
   dto: ProcessInventoryDto,
 ): Promise<InventoryProcessingResult> {
   return authFetch(`/processing/farms/${encodeURIComponent(farmId)}`, jsonBody('POST', dto));
+}
+
+// Módulo de Carbono e Créditos (tCO2e)
+export function getCarbonEquations(): Promise<CarbonEquation[]> {
+  return authFetch('/carbon/equations');
+}
+
+export function createCarbonEquation(dto: CreateCarbonEquationDto): Promise<CarbonEquation> {
+  return authFetch('/carbon/equations', jsonBody('POST', dto));
+}
+
+export function updateCarbonEquation(
+  id: string,
+  dto: Partial<CreateCarbonEquationDto>,
+): Promise<CarbonEquation> {
+  return authFetch(`/carbon/equations/${encodeURIComponent(id)}`, jsonBody('PATCH', dto));
+}
+
+export function updateCarbonEquationStatus(id: string, isActive: boolean): Promise<CarbonEquation> {
+  return authFetch(
+    `/carbon/equations/${encodeURIComponent(id)}/status`,
+    jsonBody('PATCH', { isActive }),
+  );
+}
+
+export function deleteCarbonEquation(id: string): Promise<CarbonEquation> {
+  return authFetch(`/carbon/equations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function getFarmCarbonConfig(farmId: string): Promise<CarbonParameters> {
+  return authFetch(`/carbon/farms/${encodeURIComponent(farmId)}/config`);
+}
+
+export function updateFarmCarbonConfig(
+  farmId: string,
+  dto: UpdateCarbonConfigDto,
+): Promise<CarbonParameters> {
+  return authFetch(`/carbon/farms/${encodeURIComponent(farmId)}/config`, jsonBody('PUT', dto));
+}
+
+export function resetFarmCarbonConfig(farmId: string): Promise<CarbonParameters> {
+  return authFetch(`/carbon/farms/${encodeURIComponent(farmId)}/config/reset`, {
+    method: 'POST',
+  });
+}
+
+export function calculatePlotCarbon(
+  farmId: string,
+  plotId: string,
+  dto: CalculateCarbonDto,
+): Promise<CarbonCalculationResult> {
+  return authFetch(
+    `/carbon/farms/${encodeURIComponent(farmId)}/plots/${encodeURIComponent(plotId)}/calculate`,
+    jsonBody('POST', dto),
+  );
+}
+
+export function getCarbonScenarios(farmId: string, plotId: string): Promise<CarbonScenario[]> {
+  return authFetch(
+    `/carbon/farms/${encodeURIComponent(farmId)}/plots/${encodeURIComponent(plotId)}/scenarios`,
+  );
+}
+
+export function createCarbonScenario(
+  farmId: string,
+  plotId: string,
+  dto: CreateCarbonScenarioDto,
+): Promise<CarbonScenario> {
+  return authFetch(
+    `/carbon/farms/${encodeURIComponent(farmId)}/plots/${encodeURIComponent(plotId)}/scenarios`,
+    jsonBody('POST', dto),
+  );
+}
+
+export function deleteCarbonScenario(scenarioId: string): Promise<{ message: string }> {
+  return authFetch(`/carbon/scenarios/${encodeURIComponent(scenarioId)}`, { method: 'DELETE' });
 }
 
 export const FARM_STATUS_LABELS: Record<FarmStatus, string> = {
