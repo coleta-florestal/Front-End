@@ -2,11 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getFarmDashboardSummary, getFarms, getPlotsWithDetails, toFarm } from '@/app/api/api';
+import {
+  getFarmDashboardSummary,
+  getFarms,
+  getPlotsWithDetails,
+  isCurrentUserAdmin,
+  toFarm,
+} from '@/app/api/api';
 import { buildFarmDashboard, formatDecimal } from '@/lib/dashboard';
 import Topbar from '@/components/ui/Topbar';
 import { DashboardFarmHeader } from '@/components/dashboard/DashboardFarmHeader';
 import { DashboardStatCard } from '@/components/dashboard/DashboardStatCard';
+import { CarbonDashboardSection } from '@/components/dashboard/CarbonDashboardSection';
 import { TreesPerParcelChart } from '@/components/dashboard/TreesPerParcelChart';
 import { ParcelProgressList } from '@/components/dashboard/ParcelProgressList';
 import { QualityDistributionCard } from '@/components/dashboard/QualityDistributionCard';
@@ -33,8 +40,10 @@ export default function Dashboards() {
   const [loadedSummary, setLoadedSummary] = useState<LoadedSummary | null>(null);
   const [loadingFarms, setLoadingFarms] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
+    isCurrentUserAdmin().then(setIsAdmin);
     getFarms()
       .then((records) => {
         setFarms(records);
@@ -198,6 +207,14 @@ export default function Dashboards() {
                 <QualityDistributionCard distribution={summary.qualityDistribution} />
               </>
             )}
+
+            <CarbonDashboardSection
+              farmId={selectedFarmId}
+              carbon={summary?.carbon}
+              failed={Boolean(summaryState?.failed)}
+              loading={!summaryState}
+              isAdmin={isAdmin}
+            />
 
             <TreesPerParcelChart
               parcels={dashboard.parcels}
