@@ -13,6 +13,7 @@ import {
 import Topbar from '@/components/ui/Topbar';
 import AdminTabsBar from '@/components/admin/AdminTabBar';
 import AdminEquationCard from '@/components/admin/equations/AdminEquationCard';
+import CarbonEquationsSection from '@/components/admin/equations/CarbonEquationsSection';
 import EquationModal from '@/components/modal/admin/EquationModal';
 import RemoveEquationModal from '@/components/modal/admin/RemoveEquationModal';
 import { ADMIN_TAB_PATHS, ADMIN_TABS } from '@/lib/adminTabs';
@@ -164,6 +165,8 @@ export default function AdminEquationsPage() {
             )}
           </div>
         </article>
+
+        <CarbonEquationsSection />
       </section>
 
       {isFormModalOpen && (
