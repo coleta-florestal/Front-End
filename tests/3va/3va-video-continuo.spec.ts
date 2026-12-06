@@ -466,6 +466,7 @@ test.describe.serial('3ª VA - Execução Contínua dos 25 Casos de Teste (João
     await page.getByRole('button', { name: 'Exportar relatório' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: 'PDF', exact: true }).check();
     const includeCheckbox = dialog.getByRole('checkbox', {
       name: /Incluir seção complementar de Estoque de Carbono/i,
     });
