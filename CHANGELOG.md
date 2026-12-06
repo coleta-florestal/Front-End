@@ -1,3 +1,12 @@
+# [1.2.0-rc.2](https://github.com/coleta-florestal/Front-End/compare/v1.2.0-rc.1...v1.2.0-rc.2) (2026-12-06)
+
+### Features
+
+- **carbon:** add carbon types, API client and CSV export helper ([75edd0f](https://github.com/coleta-florestal/Front-End/commit/75edd0f47f330ffbfa585882b7105d712c2dce57))
+- **dashboard:** add consolidated carbon stock and credits indicators ([db7d84d](https://github.com/coleta-florestal/Front-End/commit/db7d84d2fc024526a9beadaa3dec10c5b6fb022d))
+- **equations:** add biomass and carbon equations management section ([7bd7e53](https://github.com/coleta-florestal/Front-End/commit/7bd7e5308cc7cd023e9a95b249b9af47598eade6))
+- **processing:** integrate carbon calculation, scenarios and unified export ([c004d02](https://github.com/coleta-florestal/Front-End/commit/c004d022b2add06784e8a47b1283eb2caf47ff0d))
+
 # [1.2.0-rc.1](https://github.com/coleta-florestal/Front-End/compare/v1.1.1...v1.2.0-rc.1) (2026-11-28)
 
 ### Features
