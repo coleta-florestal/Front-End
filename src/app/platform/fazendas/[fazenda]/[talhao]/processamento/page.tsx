@@ -3,17 +3,33 @@
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  calculatePlotCarbon,
+  createCarbonScenario,
+  deleteCarbonScenario,
+  getCarbonEquations,
+  getCarbonScenarios,
   getEquations,
   getFarm,
+  getFarmCarbonConfig,
   getPlot,
   getSubPlotsWithTrees,
   isCurrentUserAdmin,
   NetworkError,
   processPlot,
+  resetFarmCarbonConfig,
   summarizeSubPlots,
+  updateFarmCarbonConfig,
 } from '@/app/api/api';
 import Button from '@/components/core/Button';
 import { Check } from '@/components/core/Icons';
+import { CarbonResultSection } from '@/components/processing/CarbonResultSection';
+import {
+  CarbonFieldKey,
+  CarbonFormValues,
+  CarbonStepCard,
+  toDecimalInput,
+  validateCarbonForm,
+} from '@/components/processing/CarbonStepCard';
 import { HypsometricStep } from '@/components/processing/HypsometricStep';
 import { ProcessingExportActions } from '@/components/processing/ProcessingExportActions';
 import { ProcessingPrintReport } from '@/components/processing/ProcessingPrintReport';
@@ -26,6 +42,15 @@ import {
 } from '@/components/processing/VolumetricStep';
 import Topbar from '@/components/ui/Topbar';
 import { EQUATION_MODELS, isHeightMeasuredForFit } from '@/lib/equations';
+import {
+  CARBON_MESSAGES,
+  CarbonCalculationResult,
+  CarbonEquation,
+  CarbonParameters,
+  CarbonScenario,
+  CarbonScenarioComparison,
+  DEFAULT_CARBON_PARAMETERS,
+} from '@/types/carbon';
 import { VolumetricEquation } from '@/types/equation';
 import { PrismaFarmRecord, PrismaPlotRecord, PrismaSubPlotRecord } from '@/types/farm';
 import { InventoryProcessingResult, ProcessInventoryDto } from '@/types/processing';
@@ -69,6 +94,21 @@ function coefficientsFrom(equation: VolumetricEquation): Coefficients {
   };
 }
 
+function carbonFormFrom(config: CarbonParameters): CarbonFormValues {
+  return {
+    calculationMethod: config.calculationMethod,
+    carbonEquationId: config.carbonEquationId ?? '',
+    speciesPreset: config.speciesPreset,
+    woodDensityTM3: toDecimalInput(config.woodDensityTM3),
+    biomassExpansionFactor: toDecimalInput(config.biomassExpansionFactor),
+    rootToShootRatio: toDecimalInput(config.rootToShootRatio),
+    carbonFraction: toDecimalInput(config.carbonFraction),
+    excludeDeadAndFailed: config.excludeDeadAndFailed,
+    bufferPercent: toDecimalInput(config.bufferPercent),
+    creditPriceBrl: toDecimalInput(config.creditPriceBrl),
+  };
+}
+
 export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
   const router = useRouter();
   const { fazenda, talhao } = use(params);
@@ -91,6 +131,26 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<InventoryProcessingResult | null>(null);
+
+  const [carbonEquations, setCarbonEquations] = useState<CarbonEquation[]>([]);
+  const [carbonForm, setCarbonForm] = useState<CarbonFormValues>(() =>
+    carbonFormFrom(DEFAULT_CARBON_PARAMETERS),
+  );
+  const [carbonFieldErrors, setCarbonFieldErrors] = useState<
+    Partial<Record<CarbonFieldKey, string>>
+  >({});
+  const [savingCarbonConfig, setSavingCarbonConfig] = useState(false);
+  const [carbonConfigMessage, setCarbonConfigMessage] = useState<string | null>(null);
+  const [carbonConfigError, setCarbonConfigError] = useState<string | null>(null);
+
+  const [carbonResult, setCarbonResult] = useState<CarbonCalculationResult | null>(null);
+  const [includeCarbonInPdf, setIncludeCarbonInPdf] = useState(true);
+  const [scenarios, setScenarios] = useState<CarbonScenario[]>([]);
+  const [comparison, setComparison] = useState<CarbonScenarioComparison | null>(null);
+  const [savingScenario, setSavingScenario] = useState(false);
+  const [deletingScenarioId, setDeletingScenarioId] = useState<string | null>(null);
+  const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
+  const [scenarioError, setScenarioError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -119,6 +179,19 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
       } catch {
         // GET /admin/equations é restrito a admins no back-end
         setEquationsError('Não foi possível carregar as equações ativas.');
+      }
+
+      try {
+        const [carbEqs, carbCfg, loadedScenarios] = await Promise.all([
+          getCarbonEquations(),
+          getFarmCarbonConfig(fazenda),
+          getCarbonScenarios(fazenda, talhao),
+        ]);
+        setCarbonEquations(carbEqs.filter((eq) => eq.isActive));
+        setCarbonForm(carbonFormFrom(carbCfg));
+        setScenarios(loadedScenarios);
+      } catch {
+        // Falha isolada em carbono não bloqueia o carregamento básico
       } finally {
         setLoading(false);
       }
@@ -179,16 +252,79 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
     };
   };
 
+  const handleCarbonChange = (next: CarbonFormValues) => {
+    setCarbonForm(next);
+    setCarbonFieldErrors({});
+    setCarbonConfigMessage(null);
+    setCarbonConfigError(null);
+  };
+
+  const handleSaveCarbonConfig = async () => {
+    setCarbonConfigMessage(null);
+    setCarbonConfigError(null);
+    const { dto, errors } = validateCarbonForm(carbonForm);
+    setCarbonFieldErrors(errors);
+    if (!dto) {
+      setCarbonConfigError(Object.values(errors)[0] ?? null);
+      return;
+    }
+
+    setSavingCarbonConfig(true);
+    try {
+      const saved = await updateFarmCarbonConfig(fazenda, dto);
+      setCarbonForm(carbonFormFrom(saved));
+      setCarbonConfigMessage(CARBON_MESSAGES.MSG_C16);
+    } catch (err) {
+      setCarbonConfigError(
+        err instanceof Error ? err.message : 'Não foi possível salvar os parâmetros padrão.',
+      );
+    } finally {
+      setSavingCarbonConfig(false);
+    }
+  };
+
+  const handleResetCarbonConfig = async () => {
+    setCarbonConfigMessage(null);
+    setCarbonConfigError(null);
+    setCarbonFieldErrors({});
+    setSavingCarbonConfig(true);
+    try {
+      const reset = await resetFarmCarbonConfig(fazenda);
+      setCarbonForm(carbonFormFrom(reset));
+      setCarbonConfigMessage('Parâmetros restaurados para o padrão IPCC.');
+    } catch (err) {
+      setCarbonConfigError(
+        err instanceof Error ? err.message : 'Não foi possível restaurar os parâmetros padrão.',
+      );
+    } finally {
+      setSavingCarbonConfig(false);
+    }
+  };
+
   const handleProcess = async () => {
     if (!selectedEquation || processingBlocker) return;
     const request = buildRequest(selectedEquation);
-    if (!request) return;
+    const { dto: carbonDto, errors: carbonErrors } = validateCarbonForm(carbonForm);
+    setCarbonFieldErrors(carbonErrors);
+
+    if (!carbonDto) {
+      setCarbonConfigError(Object.values(carbonErrors)[0] ?? null);
+    } else {
+      setCarbonConfigError(null);
+    }
+
+    if (!request || !carbonDto) return;
 
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // As árvores vêm no resultado para o CSV por árvore
-      setResult(await processPlot(fazenda, talhao, { ...request, includeTreesInResult: true }));
+      // As árvores vêm no resultado para o CSV por árvore; carbono calcula integrado na mesma ação
+      const [volumeRes, carbRes] = await Promise.all([
+        processPlot(fazenda, talhao, { ...request, includeTreesInResult: true }),
+        calculatePlotCarbon(fazenda, talhao, { ...request, ...carbonDto }),
+      ]);
+      setResult(volumeRes);
+      setCarbonResult(carbRes);
       // O back finaliza o talhão ao processar
       setPlot((current) => (current ? { ...current, status: 'FINISHED' } : current));
     } catch (err) {
@@ -200,6 +336,61 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSaveScenario = async (name: string, notes: string): Promise<boolean> => {
+    if (!selectedEquation) return false;
+    const request = buildRequest(selectedEquation);
+    const { dto: carbonDto, errors: carbonErrors } = validateCarbonForm(carbonForm);
+    setCarbonFieldErrors(carbonErrors);
+    if (!request || !carbonDto) {
+      setScenarioError(Object.values(carbonErrors)[0] ?? null);
+      return false;
+    }
+
+    setSavingScenario(true);
+    setScenarioError(null);
+    setScenarioMessage(null);
+    try {
+      const created = await createCarbonScenario(fazenda, talhao, {
+        name,
+        notes: notes || undefined,
+        ...request,
+        ...carbonDto,
+      });
+      setScenarios((prev) => [created, ...prev]);
+      setScenarioMessage(CARBON_MESSAGES.MSG_C17);
+      return true;
+    } catch (err) {
+      setScenarioError(
+        err instanceof Error ? err.message : 'Não foi possível salvar o cenário de carbono.',
+      );
+      return false;
+    } finally {
+      setSavingScenario(false);
+    }
+  };
+
+  const handleDeleteScenario = async (scenarioId: string) => {
+    setDeletingScenarioId(scenarioId);
+    setScenarioError(null);
+    setScenarioMessage(null);
+    try {
+      await deleteCarbonScenario(scenarioId);
+      setScenarios((prev) => prev.filter((item) => item.id !== scenarioId));
+      setComparison((prev) =>
+        prev && (prev.scenarioA.id === scenarioId || prev.scenarioB.id === scenarioId)
+          ? null
+          : prev,
+      );
+      setScenarioMessage(CARBON_MESSAGES.MSG_C18);
+    } catch (err) {
+      setScenarioError(
+        err instanceof Error ? err.message : 'Não foi possível excluir o cenário de carbono.',
+      );
+    } finally {
+      setDeletingScenarioId(null);
     }
   };
 
@@ -285,6 +476,19 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
                 onChangeCoefficient={handleChangeCoefficient}
               />
 
+              <CarbonStepCard
+                values={carbonForm}
+                carbonEquations={carbonEquations}
+                fieldErrors={carbonFieldErrors}
+                canEdit={isAdmin}
+                savingConfig={savingCarbonConfig}
+                configMessage={carbonConfigMessage}
+                configError={carbonConfigError}
+                onChange={handleCarbonChange}
+                onSaveDefault={handleSaveCarbonConfig}
+                onResetDefault={handleResetCarbonConfig}
+              />
+
               {submitError && (
                 <p role="alert" className="text-sm text-coral-flor">
                   {submitError}
@@ -301,7 +505,7 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
                   className="cursor-pointer rounded-xl border-2 border-[#D7D0C2] bg-white px-6 py-3 text-verde-mata shadow-none hover:bg-[#F5F2EC]"
                 />
                 <Button
-                  label={submitting ? 'Processando...' : 'Processar: altura → volume'}
+                  label={submitting ? 'Processando...' : 'Processar dados'}
                   onClick={handleProcess}
                   disabled={submitting || !selectedEquation || Boolean(processingBlocker)}
                   className="cursor-pointer rounded-xl bg-verde-mata px-6 py-3 text-white hover:bg-verde-mata/90"
@@ -311,17 +515,44 @@ export default function ProcessamentoPage({ params }: ProcessamentoPageProps) {
               {result && (
                 <>
                   <ProcessingSummaryCard result={result} />
-                  <ProcessingExportActions result={result} />
-                  <ProcessingResultDetails result={result} />
+                  <ProcessingExportActions
+                    result={result}
+                    carbonResult={carbonResult}
+                    carbonComparison={comparison}
+                    includeCarbonInPdf={includeCarbonInPdf}
+                    onToggleIncludeCarbonInPdf={setIncludeCarbonInPdf}
+                  />
                 </>
               )}
+
+              <CarbonResultSection
+                result={carbonResult}
+                scenarios={scenarios}
+                comparison={comparison}
+                savingScenario={savingScenario}
+                deletingScenarioId={deletingScenarioId}
+                scenarioMessage={scenarioMessage}
+                scenarioError={scenarioError}
+                onSaveScenario={handleSaveScenario}
+                onDeleteScenario={handleDeleteScenario}
+                onCompareScenarios={setComparison}
+              />
+
+              {result && <ProcessingResultDetails result={result} />}
             </>
           )}
         </main>
       </div>
 
       {/* Documento só para impressão: a tela acima fica oculta ao exportar o PDF */}
-      {result && farm && <ProcessingPrintReport result={result} farmName={farm.name} />}
+      {result && farm && (
+        <ProcessingPrintReport
+          result={result}
+          farmName={farm.name}
+          carbonResult={includeCarbonInPdf ? carbonResult : null}
+          carbonComparison={includeCarbonInPdf ? comparison : null}
+        />
+      )}
     </>
   );
 }

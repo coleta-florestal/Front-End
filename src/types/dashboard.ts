@@ -1,3 +1,4 @@
+import type { FarmCarbonDashboardSummary } from './carbon';
 import type { TreeQuality } from './farm';
 
 export type ParcelProgressStatus = 'CONCLUIDA' | 'EM_ANDAMENTO' | 'NAO_INICIADA';
@@ -33,4 +34,5 @@ export interface FarmDashboardSummary {
     isVolumeTotalPartial: boolean;
   };
   qualityDistribution: { quality: TreeQuality; total: number }[];
+  carbon?: FarmCarbonDashboardSummary;
 }

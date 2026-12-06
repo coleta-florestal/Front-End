@@ -3,6 +3,12 @@ import Image from 'next/image';
 import logo from '../../../public/assets/apenas_circulo.png';
 import { QUALIDADE_LABELS } from '@/components/trees/TreeForm';
 import { EQUATION_MODELS } from '@/lib/equations';
+import {
+  CARBON_SPECIES_PRESETS,
+  CarbonCalculationResult,
+  CarbonScenarioComparison,
+  formatCurrencyBrl,
+} from '@/types/carbon';
 import { TreeQuality } from '@/types/farm';
 import { InventoryProcessingResult } from '@/types/processing';
 import { statRows } from './ProcessingResultDetails';
@@ -12,6 +18,8 @@ import { ReportBarChart } from './ReportBarChart';
 export interface ProcessingPrintReportProps {
   result: InventoryProcessingResult;
   farmName: string;
+  carbonResult?: CarbonCalculationResult | null;
+  carbonComparison?: CarbonScenarioComparison | null;
 }
 
 const th =
@@ -58,7 +66,12 @@ function InfoItem({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function ProcessingPrintReport({ result, farmName }: ProcessingPrintReportProps) {
+export function ProcessingPrintReport({
+  result,
+  farmName,
+  carbonResult,
+  carbonComparison,
+}: ProcessingPrintReportProps) {
   const { context, totals, statistics, diameterClasses, qualityDistribution, subPlots } = result;
   const volume = statistics.volumePerHa;
   const equation = context.equationUsed;
@@ -415,6 +428,86 @@ export function ProcessingPrintReport({ result, farmName }: ProcessingPrintRepor
             </tbody>
           </table>
         </ReportSection>
+      )}
+
+      {carbonResult && (
+        <section id="relatorio-impressao-carbono" className="mt-6">
+          <h2 className="mb-3 flex items-baseline gap-2 border-b-2 border-verde-mata pb-1 font-newsreader text-lg font-semibold text-verde-mata break-after-avoid">
+            <span className="text-coral-flor">{warnings.length > 0 ? 9 : 8}.</span>
+            Estoque de Carbono e Créditos (tCO₂e)
+          </h2>
+
+          <dl className="grid grid-cols-5 gap-3 rounded-xl border border-[#B8D8BE] bg-[#EEF3EE] p-3">
+            <div>
+              <dt className="text-tiny font-bold uppercase tracking-wider text-[#6D786E]">
+                Biomassa total
+              </dt>
+              <dd className="text-sm font-semibold text-verde-mata">
+                {carbonResult.totals.estimatedTotalBiomassT != null
+                  ? `${formatNumber(carbonResult.totals.estimatedTotalBiomassT)} t`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-tiny font-bold uppercase tracking-wider text-[#6D786E]">
+                Estoque de carbono
+              </dt>
+              <dd className="text-sm font-semibold text-verde-mata">
+                {carbonResult.totals.estimatedTotalCarbonTC != null
+                  ? `${formatNumber(carbonResult.totals.estimatedTotalCarbonTC)} tC`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-tiny font-bold uppercase tracking-wider text-[#6D786E]">
+                Sequestro (tCO₂e)
+              </dt>
+              <dd className="text-sm font-semibold text-verde-mata">
+                {carbonResult.totals.estimatedTotalCo2eT != null
+                  ? `${formatNumber(carbonResult.totals.estimatedTotalCo2eT)} tCO₂e`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-tiny font-bold uppercase tracking-wider text-[#6D786E]">
+                Créditos elegíveis
+              </dt>
+              <dd className="text-sm font-semibold text-verde-mata">
+                {carbonResult.totals.eligibleCreditsTco2e != null
+                  ? `${formatNumber(carbonResult.totals.eligibleCreditsTco2e)} tCO₂e`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-tiny font-bold uppercase tracking-wider text-[#6D786E]">
+                Receita estimada
+              </dt>
+              <dd className="text-sm font-semibold text-verde-mata">
+                {formatCurrencyBrl(carbonResult.totals.estimatedRevenueBrl)}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-2 text-xs text-[#6D786E]">
+            Espécie:{' '}
+            {CARBON_SPECIES_PRESETS[carbonResult.context.parameters.speciesPreset]?.label ??
+              carbonResult.context.parameters.speciesPreset}{' '}
+            · Db {formatNumber(carbonResult.context.parameters.woodDensityTM3)} t/m³ · BEF{' '}
+            {formatNumber(carbonResult.context.parameters.biomassExpansionFactor)} · R{' '}
+            {formatNumber(carbonResult.context.parameters.rootToShootRatio)} · CF{' '}
+            {formatNumber(carbonResult.context.parameters.carbonFraction)} · Buffer{' '}
+            {formatNumber(carbonResult.context.parameters.bufferPercent, 0)}%
+          </p>
+
+          {carbonComparison && (
+            <p className="mt-2 text-xs text-[#2C2F33]">
+              Comparação ativa: <strong>{carbonComparison.scenarioA.name}</strong> (
+              {formatCurrencyBrl(carbonComparison.scenarioA.estimatedRevenueBrl)}) vs.{' '}
+              <strong>{carbonComparison.scenarioB.name}</strong> (
+              {formatCurrencyBrl(carbonComparison.scenarioB.estimatedRevenueBrl)}).
+            </p>
+          )}
+        </section>
       )}
 
       <footer className="mt-8 border-t border-[#D7D0C2] pt-3 text-tiny text-[#6D786E] break-inside-avoid">
